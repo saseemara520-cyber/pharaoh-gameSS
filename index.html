@@ -1,0 +1,288 @@
+\<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>Pharaoh Jump Game</title>
+
+<style>
+body{
+  margin:0;
+  font-family: Arial;
+  background: linear-gradient(#d4af37,#6b4f1d);
+  color:white;
+  text-align:center;
+}
+
+#menu h1{margin:20px}
+
+.kings{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:15px;
+  padding:20px;
+}
+
+.king{
+  background:rgba(0,0,0,0.4);
+  border-radius:15px;
+  padding:10px;
+  cursor:pointer;
+}
+.king img{
+  width:100%;
+  height:150px;
+  object-fit:cover;
+  border-radius:10px;
+}
+
+#game{display:none}
+
+#playArea{
+  position:relative;
+  width:90%;
+  max-width:700px;
+  height:300px;
+  margin:10px auto;
+  background:linear-gradient(#e8c872,#8b5a2b);
+  border-radius:20px;
+  overflow:hidden;
+}
+
+#player{
+  position:absolute;
+  bottom:20px;
+  left:60px;
+  width:40px;
+  height:60px;
+  background:#222;
+  border-radius:8px;
+}
+
+.work{
+  position:absolute;
+  bottom:20px;
+  background:#3b2a1a;
+  padding:10px 14px;
+  border-radius:12px;
+  font-size:16px;
+  white-space:nowrap;
+}
+
+#gameOver{
+  position:absolute;
+  inset:0;
+  background:rgba(0,0,0,0.85);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  font-size:24px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- 🎵 الأصوات -->
+<audio id="jumpSound" src="sounds/jump.mp3"></audio>
+<audio id="correctSound" src="sounds/correct.mp3"></audio>
+<audio id="wrongSound" src="sounds/wrong.mp3"></audio>
+<audio id="gameOverSound" src="sounds/gameover.mp3"></audio>
+
+<div id="menu">
+  <h1>🏺 Choose the King</h1>
+  <div class="kings" id="kings"></div>
+</div>
+
+<div id="game">
+  <h2 id="kingTitle"></h2>
+
+  <div id="playArea">
+    <div id="player"></div>
+
+    <div id="gameOver">
+      <p>🎉 Game Over</p>
+      <p id="finalScore"></p>
+      <button onclick="location.reload()">Play Again</button>
+    </div>
+  </div>
+
+  <p>Score: <span id="score">0</span></p>
+</div>
+
+<script>
+/* ===== الأصوات ===== */
+const jumpSound=document.getElementById("jumpSound");
+const correctSound=document.getElementById("correctSound");
+const wrongSound=document.getElementById("wrongSound");
+const gameOverSound=document.getElementById("gameOverSound");
+
+/* ===== البيانات ===== */
+const kingsData={
+ "مينا":{img:"mena.jpg",works:["توحيد القطرين البحري والقبلي","بناء مدينة منف"]},
+ "منتحتب الثاني":{img:"mentuhotep2.jpg",works:["إعادة توحيد البلاد","إخضاع حكام الأقاليم"]},
+ "منتحات الأول":{img:"amenemhat1.jpg",works:["نقل العاصمة من طيبة إلى إثيت تاوي"]},
+ "سنوسرت الثالث":{img:"senusret3.jpg",works:["تشييد مبانٍ كثيرة","الاهتمام بالري والزراعة"]},
+ "أحمس":{img:"ahmose.jpg",works:["الانتصار على الهكسوس","إصلاحات داخلية"]},
+ "حتشبسوت":{img:"hatshepsut.jpg",works:["نشاط تجاري واسع إلى بلاد بونت"]},
+ "تحتمس الثالث":{img:"thutmose3.jpg",works:["تكوين إمبراطورية مصرية واسعة","معركة مجدو"]},
+ "إخناتون":{img:"akhenaten.jpg",works:["أول ثورة دينية","الدعوة لعبادة إله واحد"]},
+ "حورمحب":{img:"horemheb.jpg",works:["إصدار قوانين وتشريعات","القضاء على الفوضى"]},
+ "رمسيس الثاني":{img:"ramses2.jpg",works:["معركة قادش","أول معاهدة سلام"]}
+};
+
+const kingsDiv=document.getElementById("kings");
+const menu=document.getElementById("menu");
+const game=document.getElementById("game");
+const playArea=document.getElementById("playArea");
+const player=document.getElementById("player");
+const scoreEl=document.getElementById("score");
+const kingTitle=document.getElementById("kingTitle");
+const gameOver=document.getElementById("gameOver");
+const finalScore=document.getElementById("finalScore");
+
+let currentKing="";
+let score=0;
+let playerX=60;
+let jumping=false;
+let questions=0;
+const maxQuestions=10;
+let ignoredWorks=new WeakSet();
+
+/* ===== إنشاء الملوك ===== */
+Object.keys(kingsData).forEach(k=>{
+  const div=document.createElement("div");
+  div.className="king";
+  div.innerHTML=`<img src="images/${kingsData[k].img}"><p>${k}</p>`;
+  div.onclick=()=>startGame(k);
+  kingsDiv.appendChild(div);
+});
+
+function startGame(k){
+  currentKing=k;
+  score=0;
+  questions=0;
+  scoreEl.textContent=0;
+  menu.style.display="none";
+  game.style.display="block";
+  kingTitle.textContent="Works of King " + k;
+  spawnWork();
+}
+
+/* ===== الأعمال ===== */
+function spawnWork(){
+  if(questions>=maxQuestions){
+    gameOverSound.play();
+    gameOver.style.display="flex";
+    finalScore.textContent="Your Score: "+score;
+    return;
+  }
+  questions++;
+
+  const allWorks=[];
+  Object.values(kingsData).forEach(v=>allWorks.push(...v.works));
+  const text=allWorks[Math.floor(Math.random()*allWorks.length)];
+
+  const work=document.createElement("div");
+  work.className="work";
+  work.textContent=text;
+  work.style.left=playArea.offsetWidth+"px";
+  playArea.appendChild(work);
+
+  let x=playArea.offsetWidth;
+
+  const move=setInterval(()=>{
+    x-=3;
+    work.style.left=x+"px";
+
+    const w=work.getBoundingClientRect();
+    const p=player.getBoundingClientRect();
+
+    if(jumping && w.left<p.right && w.right>p.left){
+      ignoredWorks.add(work);
+    }
+
+    if(ignoredWorks.has(work)){
+      if(w.right<p.left){
+        clearInterval(move);
+        work.remove();
+      }
+      return;
+    }
+
+    if(w.left<p.right && w.right>p.left){
+      clearInterval(move);
+      work.remove();
+      if(kingsData[currentKing].works.includes(text)){
+        score++;
+        correctSound.play();
+      }else{
+        score--;
+        wrongSound.play();
+      }
+      scoreEl.textContent=score;
+    }
+
+    if(x<-300){
+      clearInterval(move);
+      work.remove();
+    }
+  },20);
+
+  setTimeout(spawnWork,2500);
+}
+
+/* ===== الحركة ===== */
+function moveLeft(){
+  playerX=Math.max(0,playerX-15);
+  player.style.left=playerX+"px";
+}
+function moveRight(){
+  playerX=Math.min(playArea.offsetWidth-40,playerX+15);
+  player.style.left=playerX+"px";
+}
+function jump(){
+  if(jumping) return;
+  jumping=true;
+  jumpSound.currentTime=0;
+  jumpSound.play();
+
+  let y=20;
+  const up=setInterval(()=>{
+    y+=6;
+    player.style.bottom=y+"px";
+    if(y>=130){
+      clearInterval(up);
+      const down=setInterval(()=>{
+        y-=6;
+        player.style.bottom=y+"px";
+        if(y<=20){
+          clearInterval(down);
+          jumping=false;
+        }
+      },20);
+    }
+  },20);
+}
+
+/* ===== كيبورد ===== */
+window.addEventListener("keydown",e=>{
+  if(e.code==="ArrowLeft") moveLeft();
+  if(e.code==="ArrowRight") moveRight();
+  if(e.code==="Space"){
+    e.preventDefault();
+    jump();
+  }
+});
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
